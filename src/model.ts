@@ -131,7 +131,12 @@ export type Item = Zone["contents"][number];
 export type Phase = z.infer<typeof phase>;
 export type Note = z.infer<typeof note>;
 export type Project = z.infer<typeof project>;
-export type Space = { projects: Project[]; current: string; revision: number };
+export type Space = {
+  links?: Record<string, import("./sync").Binding>;
+  projects: Project[];
+  current: string;
+  revision: number;
+};
 export const backup = z.object({ format: z.literal("outpost-v1"), project });
 export function emptyProject(name = "", sample = false): Project {
   return {

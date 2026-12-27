@@ -11,6 +11,8 @@ import {
   Archive,
   ArchiveRestore,
   ArrowDownUp,
+  ArrowUp,
+  CircleCheck,
   CalendarDays,
   Check,
   ChevronDown,
@@ -30,6 +32,7 @@ import {
 import { Art, ZoneIcon, stageIcons, kindIcons, zoneOptions, phaseOptions, Select } from "./forms";
 import {
   day,
+  emptyTask,
   dateText,
   kinds,
   priorities,
@@ -39,6 +42,7 @@ import {
   type Zone,
 } from "./model";
 export type Actions = {
+  readonly: boolean;
   open: (t: Task) => void;
   add: (stage?: Task["stage"], zone?: string, milestone?: string, kind?: Task["kind"]) => void;
   change: (t: Task) => void;
@@ -66,22 +70,26 @@ export function Pop({
   const box = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     if (!open) return;
-    const r = btn.current!.getBoundingClientRect(),
-      w = box.current!.offsetWidth,
-      h = box.current!.offsetHeight;
-    const top =
-      r.bottom + h + 14 <= innerHeight
-        ? r.bottom + 7
-        : r.top > h + 13
-          ? r.top - h - 7
-          : Math.max(8, innerHeight - h - 10);
-    setPos({
-      top,
-      left: Math.max(
-        8,
-        Math.min(innerWidth - w - 10, r.left < innerWidth / 2 ? r.left : r.right - w),
-      ),
-    });
+    const position = () => {
+      if (!btn.current || !box.current) return;
+      const r = btn.current.getBoundingClientRect(),
+        w = box.current!.offsetWidth,
+        h = box.current!.offsetHeight;
+      const top =
+        r.bottom + h + 14 <= innerHeight
+          ? r.bottom + 7
+          : r.top > h + 13
+            ? r.top - h - 7
+            : Math.max(8, innerHeight - h - 10);
+      setPos({
+        top,
+        left: Math.max(
+          8,
+          Math.min(innerWidth - w - 10, r.left < innerWidth / 2 ? r.left : r.right - w),
+        ),
+      });
+    };
+    position();
     const away = (e: Event) => {
       if (
         !(e.target instanceof Node) ||
@@ -97,13 +105,13 @@ export function Pop({
     };
     window.addEventListener("pointerdown", away, true);
     window.addEventListener("keydown", escape);
-    window.addEventListener("scroll", away, true);
-    window.addEventListener("resize", away);
+    window.addEventListener("scroll", position, true);
+    window.addEventListener("resize", position);
     return () => {
       window.removeEventListener("pointerdown", away, true);
       window.removeEventListener("keydown", escape);
-      window.removeEventListener("scroll", away, true);
-      window.removeEventListener("resize", away);
+      window.removeEventListener("scroll", position, true);
+      window.removeEventListener("resize", position);
     };
   }, [open]);
   return (
@@ -311,7 +319,16 @@ function Card({ t, p, a }: { t: Task; p: Project; a: Actions }) {
           <Badge t={t} />
           <span className="grow" />
           <Priority t={t} />
-          <Options t={t} a={a} />
+          {!a.readonly && t.stage !== "Done" && (
+            <button
+              className="finish icon"
+              title={"Complete " + t.title}
+              onClick={() => a.move(t.id, "Done")}
+            >
+              <CircleCheck />
+            </button>
+          )}
+          {!a.readonly && <Options t={t} a={a} />}
         </div>
         <h3>{t.title}</h3>
         {t.note && <p>{t.note}</p>}
@@ -345,7 +362,12 @@ export function Rows({ p, tasks, a }: { p: Project; tasks: Task[]; a: Actions })
             <span>
               <DateTag t={t} />
             </span>
-            {t.archived ? (
+            {a.readonly ? (
+              <span className="rowStage">
+                <I className={"s" + i} />
+                {t.archived ? "Archived" : t.stage}
+              </span>
+            ) : t.archived ? (
               <button className="secondary" onClick={() => a.archive(t)}>
                 <ArchiveRestore />
                 Restore
@@ -365,7 +387,7 @@ export function Rows({ p, tasks, a }: { p: Project; tasks: Task[]; a: Actions })
                 <StageMenu t={t} a={a} />
               </Pop>
             )}
-            <Options t={t} a={a} />
+            {!a.readonly && <Options t={t} a={a} />}
           </div>
         );
       })}
@@ -390,6 +412,7 @@ export function Board({
   setMode: (mode: string) => void;
 }) {
   const [filters, setFilters] = useState(emptyFilter);
+  const [quick, setQuick] = useState<Record<string, string>>({});
   const [sort, setSort] = useState(sorts[0]);
   const [moving, setMoving] = useState("");
   const [over, setOver] = useState({ stage: "", id: "" });
@@ -491,6 +514,8 @@ export function Board({
             return (
               <button
                 key={v}
+                title={v}
+                aria-label={v}
                 className={mode === v ? "active" : ""}
                 onClick={() => {
                   setMode(v);
@@ -498,7 +523,7 @@ export function Board({
                 }}
               >
                 <I />
-                {v}
+                <span>{v}</span>
               </button>
             );
           })}
@@ -575,7 +600,7 @@ export function Board({
             ) : (
               <Empty
                 title={count ? "No matching tasks" : "No tasks yet"}
-                action={count ? "Clear filters" : "New task"}
+                action={count ? "Clear filters" : a.readonly ? undefined : "New task"}
                 call={() => (count ? setFilters(emptyFilter) : add("Ideas"))}
               />
             )
@@ -590,7 +615,9 @@ export function Board({
                       const el = scroller.current!;
                       el.scrollTo({
                         left: (el.children[i] as HTMLElement).offsetLeft,
-                        behavior: "smooth",
+                        behavior: matchMedia("(prefers-reduced-motion: reduce)").matches
+                          ? "instant"
+                          : "smooth",
                       });
                     }}
                   >
@@ -614,7 +641,7 @@ export function Board({
                   return (
                     <section
                       key={s}
-                      className={"lane " + (over.stage === s ? "over" : "")}
+                      className={"lane lane" + i + " " + (over.stage === s ? "over" : "")}
                       onDragOver={(e) => hover(e, s)}
                       onDrop={(e) => drop(e, s)}
                     >
@@ -623,10 +650,58 @@ export function Board({
                         <h2>{s}</h2>
                         <b>{group.length}</b>
                         <span className="grow" />
-                        <button className="icon" title={"Add task to " + s} onClick={() => add(s)}>
+                        <button
+                          hidden={a.readonly}
+                          className="icon"
+                          title={"Add task to " + s}
+                          onClick={() => add(s)}
+                        >
                           <Plus />
                         </button>
                       </div>
+                      {!a.readonly && s !== "Done" && (
+                        <form
+                          className="quick"
+                          onSubmit={(e) => {
+                            e.preventDefault();
+                            const title = quick[s]?.trim();
+                            if (!title) return;
+                            const t = emptyTask(
+                              s,
+                              zone?.id ?? (filters.zone !== "*" ? filters.zone : ""),
+                              filters.milestone !== "*" ? filters.milestone : "",
+                            );
+                            if (filters.kind !== "*") t.kind = filters.kind as Task["kind"];
+                            if (filters.priority !== "*")
+                              t.priority = filters.priority as Task["priority"];
+                            if (filters.date === "Next 7 days") t.date = day();
+                            a.change({ ...t, title });
+                            setQuick({ ...quick, [s]: "" });
+                          }}
+                        >
+                          <Plus size={15} />
+                          <input
+                            maxLength={180}
+                            aria-label={"Quick add to " + s}
+                            placeholder="Add a task…"
+                            value={quick[s] || ""}
+                            onChange={(e) => setQuick({ ...quick, [s]: e.target.value })}
+                            onKeyDown={(e) => {
+                              if (e.key === "Escape") {
+                                setQuick({ ...quick, [s]: "" });
+                                e.currentTarget.blur();
+                              }
+                            }}
+                          />
+                          <button
+                            className="icon"
+                            title={"Create in " + s}
+                            disabled={!quick[s]?.trim()}
+                          >
+                            <ArrowUp size={15} />
+                          </button>
+                        </form>
+                      )}
                       <div className="stack">
                         {group.map((t) => (
                           <div
@@ -637,14 +712,24 @@ export function Board({
                             }
                             data-id={t.id}
                             key={t.id}
-                            draggable
+                            draggable={!a.readonly}
                             onDragStart={(e) => drag(e, t.id)}
                             onDragEnd={reset}
                           >
                             <Card t={t} p={p} a={a} />
                           </div>
                         ))}
+                        {!group.length && (
+                          <div className="laneEmpty">
+                            {count
+                              ? "No matches"
+                              : s === "Done"
+                                ? "Completed tasks appear here"
+                                : "No tasks yet"}
+                          </div>
+                        )}
                         <button
+                          hidden={a.readonly || s !== "Done"}
                           className={"laneAdd " + (over.stage === s && !over.id ? "before" : "")}
                           onClick={() => add(s)}
                         >

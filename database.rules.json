@@ -1,0 +1,36 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "boards": {
+      "$id": {
+        ".write": "$id.matches(/^[a-f0-9]{64}$/) && ((!newData.exists() && data.child('snapshot/body').val() === 'closed') || (newData.hasChildren(['secret','proof','snapshot']) && newData.child('proof').val() === newData.child('secret').val() + newData.child('snapshot/rev').val() && ((!data.exists() && newData.child('snapshot/prev').val() === 'new') || (data.exists() && data.child('snapshot/body').val() !== 'closed' && newData.child('secret').val() === data.child('secret').val() && newData.child('snapshot/prev').val() === data.child('snapshot/rev').val() && newData.child('snapshot/rev').val() !== data.child('snapshot/rev').val()))))",
+        "secret": {
+          ".validate": "newData.isString() && newData.val().matches(/^[a-f0-9]{64}$/)"
+        },
+        "proof": {
+          ".validate": "newData.isString() && newData.val().length === 96"
+        },
+        "snapshot": {
+          ".read": "$id.matches(/^[a-f0-9]{64}$/)",
+          ".validate": "newData.hasChildren(['body','rev','prev'])",
+          "rev": {
+            ".validate": "newData.isString() && newData.val().matches(/^[a-f0-9]{32}$/)"
+          },
+          "prev": {
+            ".validate": "newData.isString() && newData.val().length <= 32"
+          },
+          "body": {
+            ".validate": "newData.isString() && newData.val().length <= 6000000"
+          },
+          "$other": {
+            ".validate": false
+          }
+        },
+        "$other": {
+          ".validate": false
+        }
+      }
+    }
+  }
+}

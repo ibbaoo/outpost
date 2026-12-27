@@ -9,7 +9,12 @@ import {
   Route,
   ArrowRight,
   ChevronDown,
-  PanelLeft,
+  Ellipsis,
+  Share2,
+  Eye,
+  Cloud,
+  CloudOff,
+  Globe2,
   LayoutDashboard,
   NotebookText,
   Settings2,
@@ -23,23 +28,22 @@ import {
   Pencil,
   X,
   Pin,
-  Menu,
   Bell,
   Layers3,
   TriangleAlert,
   FolderPlus,
   CircleCheck,
-  Sparkles,
   ChevronRight,
   HardDrive,
 } from "lucide-react";
 import "@fontsource-variable/inter";
 import "@fontsource-variable/space-grotesk";
 import "./style.css";
+import "./minimal.css";
+import { useSync, SharePanel, Root, FinishSync } from "./sharing";
 import {
   loadSpace,
   saveSpace,
-  startSpace,
   backup,
   download,
   emptyProject,
@@ -85,7 +89,7 @@ type Edit =
   | { type: "item"; v: Item }
   | { type: "note"; v: Note }
   | { type: "project"; v: Project }
-  | { type: "search" | "backups" | "help" | "due" };
+  | { type: "search" | "share" | "backups" | "help" | "due" };
 type Message = { message: string; undo?: () => void };
 const byDate = (a: { date: string }, b: { date: string }) =>
   (a.date || "z").localeCompare(b.date || "z");
@@ -114,7 +118,17 @@ const getView = () => {
   }
 };
 
-function App({ initial, failure }: { initial: Space; failure: boolean }) {
+export function App({
+  initial,
+  failure,
+  guest,
+  connected,
+}: {
+  initial: Space;
+  failure: boolean;
+  guest?: Project;
+  connected?: boolean;
+}) {
   const [data, setData] = useState(initial),
     ref = useRef(initial);
   const [status, setStatus] = useState(failure ? "Storage unavailable" : "Saved locally");
@@ -126,18 +140,18 @@ function App({ initial, failure }: { initial: Space; failure: boolean }) {
     run: () => void;
   } | null>(null);
   const [toast, notify] = useState<Message | null>(null);
-  const [drawer, toggle] = useState(false);
-  const [thin, collapse] = useState(false);
+  const readonly = !!guest;
+
   const [query, search] = useState("");
   const [importError, setImportError] = useState("");
   useEffect(() => {
     if (edit?.type !== "backups") setImportError("");
   }, [edit?.type]);
-  const [view, viewPage] = useState(getView);
+  const [view, viewPage] = useState(() => (guest ? "Task board" : getView()));
   const [boardMode, chooseMode] = useState("Board");
   const [contentView, setContentView] = useState("All");
   const [, tick] = useState(Date.now());
-  const p = data.projects.find((pr) => pr.id === data.current)!;
+  const p = guest ?? data.projects.find((pr) => pr.id === data.current)!;
   const zone = p.zones.find((z) => z.id === view);
   const page: Page = zone ? "Task board" : nav.find(([n]) => n === view)?.[0] || "Task board";
   const active = p.tasks.filter((t) => !t.archived);
@@ -151,11 +165,9 @@ function App({ initial, failure }: { initial: Space; failure: boolean }) {
       v: { id: uid(), title: "", body: "", zone: z, updated: Date.now(), pinned: false },
     });
   const newZone = () => {
-    toggle(false);
     open({ type: "zone", v: blankZone(p.zones.length) });
   };
   const newProject = () => {
-    toggle(false);
     open({ type: "project", v: emptyProject() });
   };
   const newPhase = () => open({ type: "phase", v: { id: uid(), title: "", notes: "", date: "" } });
@@ -163,17 +175,16 @@ function App({ initial, failure }: { initial: Space; failure: boolean }) {
     open({ type: "item", v: { id: uid(), title: "", notes: "", category: c } });
   const editZone = (z: Zone) => open({ type: "zone", v: z });
   const projectEdit = () => {
-    toggle(false);
     open({ type: "project", v: p });
   };
   const go = (v: string, mode = "Board") => {
     viewPage(v);
     chooseMode(mode);
     try {
-      sessionStorage.setItem("outpost-nav", v);
+      if (!readonly) sessionStorage.setItem("outpost-nav", v);
     } catch {}
     setContentView("All");
-    toggle(false);
+
     close();
     window.scrollTo(0, 0);
   };
@@ -185,8 +196,18 @@ function App({ initial, failure }: { initial: Space; failure: boolean }) {
   const saving = useRef(Promise.resolve());
   const failed = useRef(failure);
   const saveCount = useRef(0);
-  const persist = (next: Space) => {
-    const copy = { ...next, revision: ref.current.revision + 1 };
+  const persist = (next: Space, fromCloud = false) => {
+    if (readonly) return;
+    const prev = ref.current;
+    const links = { ...(fromCloud ? next.links : prev.links) };
+    if (!fromCloud)
+      for (const game of next.projects) {
+        const link = links[game.id],
+          old = prev.projects.find((pr) => pr.id === game.id);
+        if (link && old && game !== old)
+          links[game.id] = { ...link, base: link.base ?? old, pending: uid().replaceAll("-", "") };
+      }
+    const copy = { ...next, links, revision: ref.current.revision + 1 };
     ref.current = copy;
     setData(copy);
     if (failed.current) return;
@@ -209,6 +230,7 @@ function App({ initial, failure }: { initial: Space; failure: boolean }) {
       });
   };
   useEffect(() => {
+    if (readonly) return;
     if ("BroadcastChannel" in window) {
       const c = new BroadcastChannel("outpost-game-planner-v1");
       channel.current = c;
@@ -216,7 +238,7 @@ function App({ initial, failure }: { initial: Space; failure: boolean }) {
         if (failed.current || saveCount.current) return;
         const latest = await loadSpace();
         if (latest.revision <= ref.current.revision) return;
-        if (document.querySelector("dialog[open]")) {
+        if (document.querySelector("dialog form")) {
           failed.current = true;
           setStatus("Newer tab detected");
           return;
@@ -245,8 +267,19 @@ function App({ initial, failure }: { initial: Space; failure: boolean }) {
     const timer = setTimeout(() => notify(null), 5000);
     return () => clearTimeout(timer);
   }, [toast]);
+  const sync = useSync(
+    p,
+    readonly,
+    ref,
+    persist,
+    (!!edit && !["share", "help", "due", "search", "backups"].includes(edit.type)) ||
+      !!confirmation,
+    failed.current,
+    (message?: string) => notify(message ? { message } : null),
+  );
+  const share = () => open({ type: "share" });
   const commit = (changes: Partial<Project>, message?: string, undo = false) => {
-    const before = ref.current;
+    const before = p;
     const next = { ...p, ...changes };
     persist({ ...data, projects: data.projects.map((game) => (game.id === p.id ? next : game)) });
     close();
@@ -256,7 +289,9 @@ function App({ initial, failure }: { initial: Space; failure: boolean }) {
             message,
             undo: undo
               ? () => {
-                  persist(before);
+                  const latest = ref.current;
+                  if (latest.projects.find((t) => t.id === before.id) !== next) return;
+                  persist({ ...latest, projects: adjust(latest.projects, before) });
                   notify({ message: "Change undone" });
                 }
               : undefined,
@@ -287,26 +322,37 @@ function App({ initial, failure }: { initial: Space; failure: boolean }) {
     switchTo({ ...game, title: uniqueTitle(game.title, data.projects) });
   }
   const removeGame = () =>
-    ask(
-      "Delete this project?",
-      "This removes “" +
-        p.title +
-        "” and all of its data from this browser. Download a backup first if you want to keep it.",
-      "Delete project",
-      () => {
-        const remaining = without(data.projects, p);
-        if (!remaining.length) remaining.push(emptyProject("My Game"));
-        persist({ projects: remaining, current: remaining[0].id, revision: data.revision });
-        go("Task board");
-        notify({
-          message: "Project deleted",
-          undo: () => {
-            persist(data);
-            notify(null);
+    data.links?.[p.id]
+      ? ask(
+          "Stop sync first",
+          "Open Share and stop sharing before deleting this project. This keeps your cloud copy from being left behind.",
+          "Manage sync",
+          share,
+        )
+      : ask(
+          "Delete this project?",
+          "This removes “" +
+            p.title +
+            "” and all of its data from this browser. Download a backup first if you want to keep it.",
+          "Delete project",
+          () => {
+            const remaining = without(data.projects, p);
+            if (!remaining.length) remaining.push(emptyProject("My Game"));
+            persist({ projects: remaining, current: remaining[0].id, revision: data.revision });
+            go("Task board");
+            notify({
+              message: "Project deleted",
+              undo: () => {
+                persist({
+                  ...ref.current,
+                  projects: adjust(ref.current.projects, p),
+                  current: p.id,
+                });
+                notify(null);
+              },
+            });
           },
-        });
-      },
-    );
+        );
   const saveTask = (v: Task) =>
     commit(
       { tasks: adjust(p.tasks, v) },
@@ -314,6 +360,7 @@ function App({ initial, failure }: { initial: Space; failure: boolean }) {
       true,
     );
   const a: Actions = {
+    readonly,
     open: (v) => open({ type: "task", v }),
     add: (s = "Ideas", z = zone?.id || "", m = "", kind = "Feature") =>
       open({ type: "task", v: { ...emptyTask(s, z, m), kind } }),
@@ -354,7 +401,6 @@ function App({ initial, failure }: { initial: Space; failure: boolean }) {
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
-        toggle(false);
         return;
       }
       if (
@@ -369,11 +415,11 @@ function App({ initial, failure }: { initial: Space; failure: boolean }) {
         showSearch();
       }
       if (!e.metaKey && !e.ctrlKey && !e.altKey) {
-        if (e.key.toLowerCase() === "n") {
+        if (!readonly && e.key.toLowerCase() === "n") {
           e.preventDefault();
           a.add();
         }
-        if (e.key === "?") open({ type: "help" });
+        if (!readonly && e.key === "?") open({ type: "help" });
       }
     };
     window.addEventListener("keydown", handler);
@@ -434,7 +480,61 @@ function App({ initial, failure }: { initial: Space; failure: boolean }) {
   const isNew = (v: { id: string }, list: { id: string }[]) => !list.some((i) => i.id === v.id);
   function dialog() {
     if (!edit) return;
+    if (readonly && "v" in edit) {
+      const current =
+        edit.type === "task"
+          ? p.tasks.find((t) => t.id === edit.v.id)
+          : edit.type === "item"
+            ? zone?.contents.find((t) => t.id === edit.v.id)
+            : edit.type === "note"
+              ? p.notes.find((t) => t.id === edit.v.id)
+              : edit.type === "phase"
+                ? p.phases.find((t) => t.id === edit.v.id)
+                : undefined;
+      return (
+        <Modal title="View only" icon={Eye} close={close}>
+          <div className="fields readDetails">
+            {!current ? (
+              <p>This item is no longer here.</p>
+            ) : (
+              <>
+                {"cover" in current && <Art cover={current.cover} />}
+                <h2>{current.title}</h2>
+                {"stage" in current && (
+                  <div className="flex">
+                    {current.kind} · {current.archived ? "Archived" : current.stage} ·{" "}
+                    {current.priority === "None" ? "No priority" : current.priority + " priority"}
+                  </div>
+                )}
+                {"zone" in current && <ZoneName z={p.zones.find((z) => z.id === current.zone)} />}
+                {"milestone" in current && current.milestone && (
+                  <span>{p.phases.find((m) => m.id === current.milestone)?.title}</span>
+                )}
+                {"date" in current && current.date && <span>Due {dateText(current.date)}</span>}
+                {"category" in current && <span>{current.category}</span>}
+                <p>
+                  {"body" in current
+                    ? current.body
+                    : "note" in current
+                      ? current.note
+                      : current.notes}
+                </p>
+                {"steps" in current &&
+                  current.steps.map((step, i) => (
+                    <label key={i} className="flex">
+                      <input type="checkbox" disabled checked={step.done} />
+                      {step.text}
+                    </label>
+                  ))}
+              </>
+            )}
+          </div>
+        </Modal>
+      );
+    }
     switch (edit.type) {
+      case "share":
+        return <SharePanel sync={sync} project={p} close={close} />;
       case "task":
         return (
           <TaskForm
@@ -638,11 +738,11 @@ function App({ initial, failure }: { initial: Space; failure: boolean }) {
               <section className="info">
                 <h3>
                   <HardDrive />
-                  Stored on this device
+                  Project backup
                 </h3>
                 <p>
-                  Projects stay in this browser. Clearing site data will erase them. Save a backup
-                  before switching devices or clearing storage.
+                  Download an independent copy. Backups omit private sync links. Importing keeps
+                  your original project.
                 </p>
               </section>
               <button className="secondary" onClick={() => download(p)}>
@@ -702,15 +802,15 @@ function App({ initial, failure }: { initial: Space; failure: boolean }) {
             <div className="fields help">
               <h3>Plan your game</h3>
               <p>
-                Use the project menu to start a blank game or rename the current project. Add tasks
+                Select the project name to start a blank game or rename the current one. Add tasks
                 to the board, drag them between columns or use the three-dot menu. Open a task to
                 edit it and check off steps.
               </p>
               <h3>Build your world</h3>
               <p>
-                Add zones from the sidebar. Open a zone and choose Content to track its locations,
-                loot, enemies and more. Link tasks to milestones to plan each release on the
-                Roadmap.
+                Use the plus at the end of the zone list to add a zone. Open a zone and choose
+                Content to track its locations, loot, enemies and more. Link tasks to milestones to
+                plan each release on the Roadmap.
               </p>
               <h3>Keyboard shortcuts</h3>
               {[
@@ -725,8 +825,9 @@ function App({ initial, failure }: { initial: Space; failure: boolean }) {
                 </div>
               ))}
               <p>
-                Changes save locally in this browser. Use Backups to move your project to another
-                device.
+                Changes save in this browser. Use Share to enable sync, then open your private edit
+                link on your other devices. Send the view link to anyone who needs to follow the
+                project.
               </p>
               <button className="secondary" onClick={() => open({ type: "backups" })}>
                 Open backups
@@ -744,6 +845,7 @@ function App({ initial, failure }: { initial: Space; failure: boolean }) {
           Zone content <b>{zone.contents.length}</b>
         </h2>
         <button
+          hidden={readonly}
           className="secondary"
           onClick={() =>
             newItem(contentView === "All" ? "Other" : (contentView as Item["category"]))
@@ -782,13 +884,13 @@ function App({ initial, failure }: { initial: Space; failure: boolean }) {
         <Empty
           title="This zone is ready to fill"
           body="Add locations, loot, NPCs and other content."
-          action="Add content"
+          action={readonly ? undefined : "Add content"}
           call={() => newItem()}
         />
       )}
       <div className="barLine">
         <h2>Zone notes</h2>
-        <button className="secondary" onClick={() => newNote(zone.id)}>
+        <button hidden={readonly} className="secondary" onClick={() => newNote(zone.id)}>
           <Plus />
           Note
         </button>
@@ -818,7 +920,7 @@ function App({ initial, failure }: { initial: Space; failure: boolean }) {
         <h1>{title}</h1>
         <p>{sub}</p>
       </div>
-      {btn && (
+      {btn && !readonly && (
         <button className="secondary" onClick={fn}>
           <Plus />
           {btn}
@@ -826,14 +928,17 @@ function App({ initial, failure }: { initial: Space; failure: boolean }) {
       )}
     </header>
   );
-  const projectMenu = (
+  const title = <span className="truncate">{p.title}</span>;
+  const projectMenu = readonly ? (
+    <div className="projectName">{title}</div>
+  ) : (
     <Pop
       label="Switch project"
-      cls="projectBtn"
+      cls="projectName"
       button={
         <>
-          {zone ? <ZoneName z={zone} /> : <>Current project</>}
-          <ChevronDown size={14} />
+          {title}
+          <ChevronDown size={19} />
         </>
       }
     >
@@ -852,38 +957,85 @@ function App({ initial, failure }: { initial: Space; failure: boolean }) {
       </button>
       <button onClick={newProject}>
         <FolderPlus />
-        New project
+        {p.sample ? "Start a blank project" : "New project"}
       </button>
     </Pop>
   );
+  const sections = nav.slice(0, 4).map(([name, I]) => (
+    <button
+      key={name}
+      aria-label={name}
+      className={page === name ? "current" : ""}
+      onClick={() => go(name)}
+    >
+      <I />
+      {name === "Task board" ? "Board" : name === "World zones" ? "Zones" : name}
+    </button>
+  ));
   const section = () => {
     if (page === "Task board")
       return (
         <>
-          <div className="hero">
-            <Art cover={zone ? zone.cover : p.cover} />
-            <div className="veil" />
-            <div className="heroText">
-              {zone ? (
-                <button className="projectBtn" onClick={() => go("World zones")}>
-                  <ZoneIcon zone={zone} />
-                  &nbsp;World zone
-                </button>
-              ) : (
-                projectMenu
-              )}
-              <h1 title={zone?.title || p.title}>{zone?.title || p.title}</h1>
-              {zone?.description && <p title={zone.description}>{zone.description}</p>}
+          <div className="boardHeading">
+            <div className="projectAvatar">
+              {p.cover ? <Art cover={p.cover} /> : <Layers3 size={25} />}
+            </div>
+            <div className="projectInfo">
+              <h1>{projectMenu}</h1>
               <Progress tasks={tasks} />
             </div>
-            <button
-              className="editCover icon"
-              title={zone ? "Edit zone" : "Edit project"}
-              onClick={() => (zone ? editZone(zone) : projectEdit())}
-            >
-              <Pencil />
-            </button>
+            <div className="grow" />
+            {!readonly && (
+              <button className="primary add" onClick={() => a.add()}>
+                <Plus />
+                New task
+              </button>
+            )}
           </div>
+          <div className="zonesLine">
+            <div className="zoneTabs">
+              <button
+                onClick={() => go("Task board", boardMode === "List" ? "List" : "Board")}
+                className={!zone ? "chosen" : ""}
+              >
+                <Globe2 />
+                All zones
+              </button>
+              {p.zones.map((z) => (
+                <button
+                  key={z.id}
+                  onClick={() => go(z.id, boardMode)}
+                  className={z === zone ? "chosen" : ""}
+                  title={z.title}
+                >
+                  <ZoneIcon zone={z} />
+                  <span className="truncate">{z.title}</span>
+                </button>
+              ))}
+              {!readonly && (
+                <button
+                  className="createZone"
+                  aria-label="Add zone"
+                  title="Add zone"
+                  onClick={newZone}
+                >
+                  <Plus />
+                  {!p.zones.length && "New zone"}
+                </button>
+              )}
+            </div>
+          </div>
+          {zone && (
+            <div className="zoneBrief">
+              <ZoneName z={zone} />
+              {!readonly && (
+                <button title="Edit zone" className="icon" onClick={() => editZone(zone)}>
+                  <Pencil />
+                </button>
+              )}
+              <p className="truncate">{zone.description}</p>
+            </div>
+          )}
           <Board
             mode={boardMode === "Content" && !zone ? "Board" : boardMode}
             setMode={chooseMode}
@@ -917,6 +1069,7 @@ function App({ initial, failure }: { initial: Space; failure: boolean }) {
                     />
                     <Art cover={z.cover} />
                     <button
+                      hidden={readonly}
                       className="icon editCover"
                       title={"Edit " + z.title}
                       onClick={() => editZone(z)}
@@ -943,7 +1096,7 @@ function App({ initial, failure }: { initial: Space; failure: boolean }) {
             <Empty
               title="Add your first zone"
               body="Create an area to organize what players will find there."
-              action="New zone"
+              action={readonly ? undefined : "New zone"}
               call={newZone}
             />
           )}
@@ -962,7 +1115,7 @@ function App({ initial, failure }: { initial: Space; failure: boolean }) {
             <Empty
               title="Plan your first milestone"
               body="Choose a goal, then link tasks to it from the board."
-              action="New milestone"
+              action={readonly ? undefined : "New milestone"}
               call={newPhase}
             />
           )}
@@ -984,6 +1137,7 @@ function App({ initial, failure }: { initial: Space; failure: boolean }) {
                         {m.id && (
                           <button
                             className="icon"
+                            hidden={readonly}
                             title="Edit milestone"
                             onClick={() => open({ type: "phase", v: m })}
                           >
@@ -999,6 +1153,7 @@ function App({ initial, failure }: { initial: Space; failure: boolean }) {
                       )}
                       <button
                         className="icon"
+                        hidden={readonly}
                         title={"New task for " + m.title}
                         onClick={() => a.add("Planned", "", m.id)}
                       >
@@ -1010,7 +1165,11 @@ function App({ initial, failure }: { initial: Space; failure: boolean }) {
                     {list.length ? (
                       <Rows p={p} tasks={list} a={a} />
                     ) : (
-                      <button className="laneAdd" onClick={() => a.add("Planned", "", m.id)}>
+                      <button
+                        hidden={readonly}
+                        className="laneAdd"
+                        onClick={() => a.add("Planned", "", m.id)}
+                      >
                         <Plus />
                         Add task
                       </button>
@@ -1037,7 +1196,11 @@ function App({ initial, failure }: { initial: Space; failure: boolean }) {
                 .map(noteTile)}
             </div>
           ) : (
-            <Empty title="A blank notebook" action="New note" call={() => newNote()} />
+            <Empty
+              title="A blank notebook"
+              action={readonly ? undefined : "New note"}
+              call={() => newNote()}
+            />
           )}
         </>
       );
@@ -1053,160 +1216,112 @@ function App({ initial, failure }: { initial: Space; failure: boolean }) {
     );
   };
   return (
-    <div className={"app " + (drawer ? "drawerOpen " : "") + (thin ? "thin" : "")}>
-      {drawer && (
-        <button className="shade" aria-label="Close navigation" onClick={() => toggle(false)} />
-      )}
-      <aside className="sidebar">
-        <div className="brand">
-          <button onClick={() => go("Task board")}>
-            <svg viewBox="0 0 54 42" width="34" fill="currentColor">
-              <path d="M0 40 23 1h7l23 39H40L26.5 17 13 40Z" />
-              <path d="M20 40 26.5 29 33 40Z" />
-            </svg>
-            Outpost
-          </button>
-          <button className="icon mobile" onClick={() => toggle(false)} aria-label="Close menu">
-            <X />
-          </button>
-        </div>
-        <div className="navScroll">
-          <div className="navLabel">Workspace</div>
-          <nav>
-            {nav.map(([title, I]) => (
-              <button
-                className={page === title && !zone ? "navBtn active" : "navBtn"}
-                key={title}
-                onClick={() => go(title)}
-              >
-                <I />
-                {title}
-                {title === "Archive" && !!archived.length && (
-                  <span className="end count">{archived.length}</span>
-                )}
-              </button>
-            ))}
-          </nav>
-          <hr />
-          <div className="navLabel">
-            Zones
-            <button className="icon end" title="Add zone" onClick={newZone}>
-              <Plus />
-            </button>
-          </div>
-          <nav>
-            {p.zones.map((z) => (
-              <button
-                key={z.id}
-                aria-label={z.title}
-                className={"navBtn " + (z === zone ? "active" : "")}
-                onClick={() => go(z.id)}
-                title={z.title}
-              >
-                <ZoneIcon zone={z} size={17} />
-                <span className="truncate">{z.title}</span>
-                <span className="end count">{active.filter((t) => t.zone === z.id).length}</span>
-              </button>
-            ))}
-            {!p.zones.length && (
-              <button className="navBtn" onClick={newZone}>
-                <Plus />
-                New zone
-              </button>
-            )}
-          </nav>
-        </div>
-        <div className="bottomNav">
-          {p.sample && (
-            <div className="example">
-              <span>
-                <Sparkles size={14} />
-                Example project
-              </span>
-              <button onClick={newProject}>
-                Start a blank project
-                <ArrowRight size={14} />
-              </button>
-            </div>
-          )}
-          <button className="navBtn" onClick={projectEdit}>
-            <Settings2 />
-            Project settings
-          </button>
-          <button
-            className="navBtn"
-            onClick={() => {
-              toggle(false);
-              open({ type: "backups" });
-            }}
-          >
-            <Database />
-            Backups
-          </button>
-          <button
-            className="saveState"
-            onClick={() => {
-              toggle(false);
-              open({ type: "backups" });
-            }}
-          >
-            {failed.current ? <TriangleAlert /> : <CloudCheck />}
-            {status}
-          </button>
-        </div>
-      </aside>
+    <div className={"app " + (readonly ? "guest" : "")}>
       <main>
-        <header className="topbar">
-          <button
-            className="icon desktop"
-            aria-label="Toggle sidebar"
-            onClick={() => collapse(!thin)}
-          >
-            <PanelLeft />
-          </button>
-          <button className="icon mobile" aria-label="Open navigation" onClick={() => toggle(true)}>
-            <Menu />
-          </button>
-          <span className="vline" />
-          <strong>{page}</strong>
-          {zone && (
-            <>
-              <ChevronRight className="crumb" />
-              <span className="truncate crumb">{zone.title}</span>
-            </>
-          )}
-          <span className="grow" />
-          <button
-            className="search"
-            title="Search project"
-            aria-label="Search project"
-            onClick={showSearch}
-          >
-            <Search />
-            <span>Search</span>
-            <kbd>⌘ K</kbd>
-          </button>
-          <button
-            className="icon desktop"
-            title="Help & shortcuts"
-            onClick={() => open({ type: "help" })}
-          >
-            <CircleHelp />
-          </button>
-          <button
-            className="icon bell"
-            title="Upcoming tasks"
-            onClick={() => open({ type: "due" })}
-          >
-            <Bell />
-            {due.length > 0 && <i />}
-          </button>
-          <button className="primary add" onClick={() => a.add()}>
-            <Plus />
-            New task
-          </button>
+        <header className="headWrap">
+          <div className="headerInner">
+            <button className="wordmark" onClick={() => go("Task board")}>
+              <svg viewBox="0 0 54 42" width="30" fill="currentColor">
+                <path d="M0 40 23 1h7l23 39H40L26.5 17 13 40Z" />
+                <path d="M20 40 26.5 29 33 40Z" />
+              </svg>
+              Outpost
+            </button>
+            <nav className="sections">{sections}</nav>
+            <span className="grow" />
+            <button
+              className="icon"
+              title="Search project"
+              aria-label="Search project"
+              onClick={showSearch}
+            >
+              <Search />
+            </button>
+            <button
+              className="icon bell"
+              title="Upcoming tasks"
+              onClick={() => open({ type: "due" })}
+            >
+              <Bell />
+              {!!due.length && <i />}
+            </button>
+            <span className="vline" />
+            {readonly ? (
+              <span className="readOnly">
+                <Eye size={15} />
+                {connected ? "View only" : "Reconnecting"}
+              </span>
+            ) : (
+              <>
+                <button
+                  className={"cloudStatus " + sync.state}
+                  onClick={share}
+                  title={sync.label || status}
+                  aria-label={sync.label || status}
+                >
+                  {sync.state === "ok" ? (
+                    <CloudCheck />
+                  ) : sync.state === "off" || sync.state === "error" ? (
+                    <CloudOff />
+                  ) : (
+                    <Cloud />
+                  )}
+                  <span>{sync.label || status}</span>
+                </button>
+                <button className="secondary shareBtn" onClick={share}>
+                  <Share2 />
+                  Share
+                </button>
+              </>
+            )}
+            <Pop label="More options" button={<Ellipsis />}>
+              {!readonly && (
+                <>
+                  <button onClick={newProject}>
+                    <FolderPlus />
+                    {p.sample ? "Start a blank project" : "New project"}
+                  </button>
+                  <button onClick={projectEdit}>
+                    <Settings2 />
+                    Project settings
+                  </button>
+                  <button onClick={() => open({ type: "backups" })}>
+                    <Database />
+                    Backups
+                  </button>
+                </>
+              )}
+              <button onClick={() => go("Archive")}>
+                <Archive />
+                Archive <span className="end">{archived.length || ""}</span>
+              </button>
+              {!readonly && (
+                <button onClick={() => open({ type: "help" })}>
+                  <CircleHelp />
+                  Help & shortcuts
+                </button>
+              )}
+              {readonly && (
+                <button
+                  onClick={() => {
+                    location.hash = "";
+                  }}
+                >
+                  <ArrowRight />
+                  My workspace
+                </button>
+              )}
+            </Pop>
+          </div>
         </header>
         <div className="mainContent">
+          {sync.warning && (
+            <div className="warning">
+              <TriangleAlert />
+              {sync.warning}
+              <button onClick={share}>Manage sync</button>
+            </div>
+          )}
           {failed.current && (
             <div className="warning">
               <TriangleAlert />
@@ -1214,9 +1329,16 @@ function App({ initial, failure }: { initial: Space; failure: boolean }) {
               <button onClick={() => download(p)}>Download backup</button>
             </div>
           )}
-          {section()}
+          <div key={p.id + view} className="sectionIn">
+            {section()}
+          </div>
         </div>
       </main>
+      {!readonly &&
+        !failed.current &&
+        data.projects
+          .filter((pr) => pr.id !== p.id && data.links?.[pr.id]?.pending)
+          .map((pr) => <FinishSync key={pr.id} project={pr} space={ref} save={persist} />)}
       {dialog()}
       {confirmation && (
         <Modal title={confirmation.headline} icon={TriangleAlert} close={() => confirm(null)}>
@@ -1253,9 +1375,7 @@ function App({ initial, failure }: { initial: Space; failure: boolean }) {
   );
 }
 const root = createRoot(document.getElementById("root")!);
-loadSpace()
-  .then((initial) => root.render(<App initial={initial} failure={false} />))
-  .catch(() => root.render(<App initial={startSpace()} failure={true} />));
+root.render(<Root app={App} />);
 if (import.meta.env.PROD && "serviceWorker" in navigator)
   window.addEventListener("load", () =>
     navigator.serviceWorker.register("./sw.js").catch(() => {}),
