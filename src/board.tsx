@@ -536,7 +536,6 @@ export function Board({
       </button>
     </form>
   );
-  const blank = !zone && !count && !p.tasks.some((t) => !t.archived);
   const controls = [
     ["kind", "Type", kinds],
     ["priority", "Priority", priorities],
@@ -546,7 +545,7 @@ export function Board({
   ] as const;
   return (
     <>
-      <div className="toolbar" hidden={blank}>
+      <div className="toolbar">
         <div className="views">
           {["Board", "List", ...(zone ? ["Content"] : [])].map((v, i) => {
             const I = [Columns3, List, Shapes][i];
@@ -633,7 +632,7 @@ export function Board({
               </button>
             </div>
           )}
-          {blank || mode === "List" ? (
+          {mode === "List" ? (
             <>
               {!a.readonly && !count && <div className="taskLine">{quickLine("Ideas")}</div>}
               {list.length ? (
@@ -719,14 +718,8 @@ export function Board({
                             <Card t={t} p={p} a={a} />
                           </div>
                         ))}
-                        {!group.length && (
-                          <div className="laneEmpty">
-                            {count
-                              ? "No matches"
-                              : s === "Done"
-                                ? "Completed tasks appear here"
-                                : "No tasks yet"}
-                          </div>
+                        {!group.length && count > 0 && (
+                          <div className="laneEmpty">No matches</div>
                         )}
                         <button
                           hidden={a.readonly || s !== "Done"}

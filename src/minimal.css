@@ -1217,7 +1217,7 @@ textarea:focus {
   .headerInner {
     gap: 2px;
   }
-  .projectAvatar + .projectInfo .progressBar {
+  .projectAvatar {
     display: none;
   }
   .boardHeading {

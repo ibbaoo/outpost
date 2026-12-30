@@ -148,7 +148,7 @@ export function App({
     if (edit?.type !== "backups") setImportError("");
   }, [edit?.type]);
   const [view, viewPage] = useState(() => (guest ? "Task board" : getView()));
-  const [boardMode, chooseMode] = useState("List");
+  const [boardMode, chooseMode] = useState("Board");
   const [contentView, setContentView] = useState("All");
   const [, tick] = useState(Date.now());
   const p = guest ?? data.projects.find((pr) => pr.id === data.current)!;
@@ -177,7 +177,7 @@ export function App({
   const projectEdit = () => {
     open({ type: "project", v: p });
   };
-  const go = (v: string, mode = "List") => {
+  const go = (v: string, mode = "Board") => {
     viewPage(v);
     chooseMode(mode);
     try {
@@ -977,14 +977,12 @@ export function App({
       return (
         <>
           <div className="boardHeading">
-            {p.cover.startsWith("data:image/") && (
-              <div className="projectAvatar">
-                <Art cover={p.cover} />
-              </div>
-            )}
+            <div className="projectAvatar">
+              {p.cover.startsWith("data:image/") ? <Art cover={p.cover} /> : <Layers3 size={25} />}
+            </div>
             <div className="projectInfo">
               <h1>{projectMenu}</h1>
-              {tasks.length > 0 && <Progress tasks={tasks} />}
+              <Progress tasks={tasks} />
             </div>
             <div className="grow" />
             {!readonly && (
@@ -994,40 +992,39 @@ export function App({
               </button>
             )}
           </div>
-          {p.zones.length > 0 && (
-            <div className="zonesLine">
-              <div className="zoneTabs">
+          <div className="zonesLine">
+            <div className="zoneTabs">
+              <button
+                onClick={() => go("Task board", boardMode === "List" ? "List" : "Board")}
+                className={!zone ? "chosen" : ""}
+              >
+                <Globe2 />
+                All zones
+              </button>
+              {p.zones.map((z) => (
                 <button
-                  onClick={() => go("Task board", boardMode === "List" ? "List" : "Board")}
-                  className={!zone ? "chosen" : ""}
+                  key={z.id}
+                  onClick={() => go(z.id, boardMode)}
+                  className={z === zone ? "chosen" : ""}
+                  title={z.title}
                 >
-                  <Globe2 />
-                  All zones
+                  <ZoneIcon zone={z} />
+                  <span className="truncate">{z.title}</span>
                 </button>
-                {p.zones.map((z) => (
-                  <button
-                    key={z.id}
-                    onClick={() => go(z.id, boardMode)}
-                    className={z === zone ? "chosen" : ""}
-                    title={z.title}
-                  >
-                    <ZoneIcon zone={z} />
-                    <span className="truncate">{z.title}</span>
-                  </button>
-                ))}
-                {!readonly && (
-                  <button
-                    className="createZone"
-                    aria-label="Add zone"
-                    title="Add zone"
-                    onClick={newZone}
-                  >
-                    <Plus />
-                  </button>
-                )}
-              </div>
+              ))}
+              {!readonly && (
+                <button
+                  className="createZone"
+                  aria-label="Add zone"
+                  title="Add zone"
+                  onClick={newZone}
+                >
+                  <Plus />
+                  {!p.zones.length && "New zone"}
+                </button>
+              )}
             </div>
-          )}
+          </div>
           {zone && (
             <div className="zoneBrief">
               <ZoneName z={zone} />

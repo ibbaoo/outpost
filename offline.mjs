@@ -18,6 +18,16 @@ self.addEventListener('install',e=>e.waitUntil((async()=>{const cache=await cach
 self.addEventListener('activate',e=>e.waitUntil((async()=>{for(const n of await caches.keys()) if(n.startsWith('outpost-') && n!==name)await caches.delete(n);await self.clients.claim()})()));
 self.addEventListener('fetch',e=>{
  if(e.request.method!=='GET'||!e.request.url.startsWith(self.registration.scope))return;
- e.respondWith((async()=>{const c=await caches.open(name); const r=await c.match(e.request.mode==='navigate'?'./index.html':e.request,{ignoreSearch:true,ignoreVary:true});return r||fetch(e.request)})())
+ e.respondWith((async()=>{
+   const c=await caches.open(name);
+   if(e.request.mode==='navigate'){
+     try{
+       const latest=await fetch(e.request,{cache:'no-cache',signal:AbortSignal.timeout(4000)});
+       if(latest.ok)return latest;
+     }catch{}
+     return (await c.match('./index.html',{ignoreVary:true}))||Response.error();
+   }
+   return (await c.match(e.request,{ignoreSearch:true,ignoreVary:true}))||fetch(e.request);
+ })())
 });`,
 );

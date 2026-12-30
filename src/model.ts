@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { cleanProject, legacyArt, needsCleanup } from "./legacy";
 import { createStore, get, update } from "idb-keyval";
 
 export const uid = () => crypto.randomUUID();
@@ -68,7 +69,6 @@ export const colors = [
   "#a5a9b1",
 ];
 // Accept cover IDs from old backups, but only display user uploads.
-const legacyArt = ["lookout", "forest", "works", "shore", "peaks"];
 const cover = z
   .string()
   .refine(
@@ -140,7 +140,10 @@ export type Space = {
   current: string;
   revision: number;
 };
-export const backup = z.object({ format: z.literal("outpost-v1"), project });
+export const backup = z.object({
+  format: z.literal("outpost-v1"),
+  project: project.transform(cleanProject),
+});
 export function emptyProject(name = ""): Project {
   return {
     id: uid(),
@@ -189,26 +192,28 @@ export function startSpace(): Space {
   const p = emptyProject("Untitled");
   return { projects: [p], current: p.id, revision: 0 };
 }
-// The previous app seeded a demo at revision zero. Even one saved edit
-// increments the revision. Never replace projects with edits or sync links.
-function untouchedDemo(s: Space) {
+function needsMigration(s: Space) {
   return (
-    s.revision === 0 &&
-    s.projects.length === 1 &&
-    s.projects[0].sample &&
-    !Object.keys(s.links ?? {}).length
+    s.projects.some(needsCleanup) ||
+    Object.values(s.links ?? {}).some((link) => link.base && needsCleanup(link.base))
   );
 }
 export async function loadSpace(): Promise<Space> {
   const s = await get<Space>("main", database());
-  if (s && !untouchedDemo(s)) return s;
+  if (s && !needsMigration(s)) return s;
   // Recheck inside the write transaction, in case a second tab saved first.
   await update<Space>(
     "main",
     (prev) => {
       if (!prev) return startSpace();
-      if (!untouchedDemo(prev)) return prev;
-      return { ...startSpace(), revision: prev.revision + 1 };
+      if (!needsMigration(prev)) return prev;
+      const projects = prev.projects.map(cleanProject);
+      // Apply the same cleanup to pending merge bases and incoming snapshots.
+      // This upgrade alone must never trigger an upload or rotate a link.
+      for (const link of Object.values(prev.links ?? {})) {
+        if (link.base) link.base = cleanProject(link.base);
+      }
+      return { ...prev, projects, revision: prev.revision + 1 };
     },
     database(),
   );

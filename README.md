@@ -2,12 +2,12 @@
 
 [Open the game planner](https://ibbaoo.github.io/outpost/)
 
-Outpost opens on a blank project. Type a task on the empty line and press Enter. Open the project title and choose **Project settings** to name it. Projects, zones and tasks only show images you upload.
+Outpost opens with four empty columns — **Ideas**, **Planned**, **In progress**, and **Done**. Use the plus in any column to add a task. Open the project title and choose **Project settings** to name it. Projects, zones and tasks only show images you upload.
 
 ## Working with a game
 
 - Type a task on the list or in a board column and press Enter. Use **New task** to add more detail. Drag a card to a new column or use its three-dot menu. On a phone, swipe between columns or tap a status.
-- Switch to Board to organize tasks by status. Filter by zone, type, priority, milestone, or due date.
+- Switch between the board and list views. Filter by zone, type, priority, milestone, or due date.
 - Open **Zones**, choose a zone, and select **Content** to track locations, enemies, loot, characters, quests, resources, and mechanics. Change an entry's zone to move it.
 - Add release milestones in **Roadmap** and attach them to tasks. Check the bell for overdue work and tasks due in the next seven days.
 - Use **Notebook** for longer notes. Pin a note or link it to a specific zone.
