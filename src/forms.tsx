@@ -38,7 +38,6 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import {
-  art,
   colors,
   kinds,
   priorities,
@@ -83,13 +82,10 @@ export function ZoneIcon({ zone, size = 15 }: { zone?: Zone; size?: number }) {
   return <I size={size} color={zone?.color || "#a0a6b5"} />;
 }
 export function Art({ cover, cls = "" }: { cover: string; cls?: string }) {
-  if (!cover) return null;
+  if (!cover.startsWith("data:image/")) return null;
   return (
-    <span
-      aria-hidden="true"
-      className={"art " + cls + " art-" + (art.includes(cover) ? cover : "custom")}
-    >
-      {cover.startsWith("data:") ? <img src={cover} alt="" /> : <i />}
+    <span aria-hidden="true" className={"art " + cls}>
+      <img src={cover} alt="" />
     </span>
   );
 }
@@ -304,23 +300,25 @@ function Cover({ value, change }: { value: string; change: (s: string) => void }
     <div className="field">
       Cover image
       <div className="covers">
-        {["", ...art, ...(value.startsWith("data:") ? [value] : [])].map((c) => (
-          <button
-            key={c.slice(0, 60)}
-            type="button"
-            className={c === value ? "picked" : ""}
-            aria-label={c ? "Use " + (c.startsWith("data:") ? "custom" : c) + " cover" : "No image"}
-            title={c.startsWith("data:") ? "Custom image" : c || "No image"}
-            onClick={() => {
-              change(c);
-              setError("");
-            }}
-          >
-            {c ? <Art cover={c} /> : <X size={16} />}
-          </button>
-        ))}
+        {value.startsWith("data:image/") && (
+          <>
+            <Art cover={value} />
+            <button
+              type="button"
+              aria-label="Remove image"
+              title="Remove image"
+              onClick={() => {
+                change("");
+                setError("");
+              }}
+            >
+              <X size={16} />
+            </button>
+          </>
+        )}
         <label title="Upload image" className="upload" aria-busy={busy}>
-          {busy ? "…" : <ImagePlus size={17} />}
+          <ImagePlus size={17} />
+          {busy ? "Uploading…" : value.startsWith("data:image/") ? "Replace image" : "Upload image"}
           <input
             type="file"
             accept="image/jpeg,image/png,image/webp,image/gif"
@@ -584,11 +582,6 @@ export function ProjectForm({ initial, isNew, save, remove, close }: Props<Proje
           change={(title) => set({ ...v, title })}
         />
         <Cover value={v.cover} change={(cover) => set((old) => ({ ...old, cover }))} />
-        <p className="dim">
-          {isNew
-            ? "Start with an empty board. Your other projects stay in this browser."
-            : "Use the project menu to switch games or start a new board."}
-        </p>
       </Form>
     </Modal>
   );

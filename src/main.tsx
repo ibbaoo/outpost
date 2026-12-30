@@ -148,7 +148,7 @@ export function App({
     if (edit?.type !== "backups") setImportError("");
   }, [edit?.type]);
   const [view, viewPage] = useState(() => (guest ? "Task board" : getView()));
-  const [boardMode, chooseMode] = useState("Board");
+  const [boardMode, chooseMode] = useState("List");
   const [contentView, setContentView] = useState("All");
   const [, tick] = useState(Date.now());
   const p = guest ?? data.projects.find((pr) => pr.id === data.current)!;
@@ -165,7 +165,7 @@ export function App({
       v: { id: uid(), title: "", body: "", zone: z, updated: Date.now(), pinned: false },
     });
   const newZone = () => {
-    open({ type: "zone", v: blankZone(p.zones.length) });
+    open({ type: "zone", v: blankZone() });
   };
   const newProject = () => {
     open({ type: "project", v: emptyProject() });
@@ -177,7 +177,7 @@ export function App({
   const projectEdit = () => {
     open({ type: "project", v: p });
   };
-  const go = (v: string, mode = "Board") => {
+  const go = (v: string, mode = "List") => {
     viewPage(v);
     chooseMode(mode);
     try {
@@ -313,7 +313,7 @@ export function App({
         {
           title: uniqueTitle(game.title, without(data.projects, p)),
           cover: game.cover,
-          sample: p.sample && p.title === game.title,
+          sample: false,
         },
         "Project updated",
       );
@@ -337,7 +337,7 @@ export function App({
           "Delete project",
           () => {
             const remaining = without(data.projects, p);
-            if (!remaining.length) remaining.push(emptyProject("My Game"));
+            if (!remaining.length) remaining.push(emptyProject("Untitled"));
             persist({ projects: remaining, current: remaining[0].id, revision: data.revision });
             go("Task board");
             notify({
@@ -957,7 +957,7 @@ export function App({
       </button>
       <button onClick={newProject}>
         <FolderPlus />
-        {p.sample ? "Start a blank project" : "New project"}
+        New project
       </button>
     </Pop>
   );
@@ -977,12 +977,14 @@ export function App({
       return (
         <>
           <div className="boardHeading">
-            <div className="projectAvatar">
-              {p.cover ? <Art cover={p.cover} /> : <Layers3 size={25} />}
-            </div>
+            {p.cover.startsWith("data:image/") && (
+              <div className="projectAvatar">
+                <Art cover={p.cover} />
+              </div>
+            )}
             <div className="projectInfo">
               <h1>{projectMenu}</h1>
-              <Progress tasks={tasks} />
+              {tasks.length > 0 && <Progress tasks={tasks} />}
             </div>
             <div className="grow" />
             {!readonly && (
@@ -992,39 +994,40 @@ export function App({
               </button>
             )}
           </div>
-          <div className="zonesLine">
-            <div className="zoneTabs">
-              <button
-                onClick={() => go("Task board", boardMode === "List" ? "List" : "Board")}
-                className={!zone ? "chosen" : ""}
-              >
-                <Globe2 />
-                All zones
-              </button>
-              {p.zones.map((z) => (
+          {p.zones.length > 0 && (
+            <div className="zonesLine">
+              <div className="zoneTabs">
                 <button
-                  key={z.id}
-                  onClick={() => go(z.id, boardMode)}
-                  className={z === zone ? "chosen" : ""}
-                  title={z.title}
+                  onClick={() => go("Task board", boardMode === "List" ? "List" : "Board")}
+                  className={!zone ? "chosen" : ""}
                 >
-                  <ZoneIcon zone={z} />
-                  <span className="truncate">{z.title}</span>
+                  <Globe2 />
+                  All zones
                 </button>
-              ))}
-              {!readonly && (
-                <button
-                  className="createZone"
-                  aria-label="Add zone"
-                  title="Add zone"
-                  onClick={newZone}
-                >
-                  <Plus />
-                  {!p.zones.length && "New zone"}
-                </button>
-              )}
+                {p.zones.map((z) => (
+                  <button
+                    key={z.id}
+                    onClick={() => go(z.id, boardMode)}
+                    className={z === zone ? "chosen" : ""}
+                    title={z.title}
+                  >
+                    <ZoneIcon zone={z} />
+                    <span className="truncate">{z.title}</span>
+                  </button>
+                ))}
+                {!readonly && (
+                  <button
+                    className="createZone"
+                    aria-label="Add zone"
+                    title="Add zone"
+                    onClick={newZone}
+                  >
+                    <Plus />
+                  </button>
+                )}
+              </div>
             </div>
-          </div>
+          )}
           {zone && (
             <div className="zoneBrief">
               <ZoneName z={zone} />
@@ -1056,7 +1059,7 @@ export function App({
             "New zone",
             newZone,
           )}
-          {p.zones.length ? (
+          {p.zones.length > 0 && (
             <div className="zonesGrid">
               {p.zones.map((z) => {
                 const arr = active.filter((t) => t.zone === z.id);
@@ -1092,13 +1095,6 @@ export function App({
                 );
               })}
             </div>
-          ) : (
-            <Empty
-              title="Add your first zone"
-              body="Create an area to organize what players will find there."
-              action={readonly ? undefined : "New zone"}
-              call={newZone}
-            />
           )}
         </>
       );
@@ -1111,14 +1107,7 @@ export function App({
             "New milestone",
             newPhase,
           )}
-          {!p.phases.length && (
-            <Empty
-              title="Plan your first milestone"
-              body="Choose a goal, then link tasks to it from the board."
-              action={readonly ? undefined : "New milestone"}
-              call={newPhase}
-            />
-          )}
+
           <div className="timeline">
             {[...p.phases]
               .sort(byDate)
@@ -1195,13 +1184,7 @@ export function App({
                 .sort((a, b) => +b.pinned - +a.pinned || b.updated - a.updated)
                 .map(noteTile)}
             </div>
-          ) : (
-            <Empty
-              title="A blank notebook"
-              action={readonly ? undefined : "New note"}
-              call={() => newNote()}
-            />
-          )}
+          ) : null}
         </>
       );
     return (
@@ -1279,7 +1262,7 @@ export function App({
                 <>
                   <button onClick={newProject}>
                     <FolderPlus />
-                    {p.sample ? "Start a blank project" : "New project"}
+                    New project
                   </button>
                   <button onClick={projectEdit}>
                     <Settings2 />

@@ -2,12 +2,12 @@
 
 [Open the game planner](https://ibbaoo.github.io/outpost/)
 
-Outpost is a personal workspace for planning a game. The first visit opens a fictional survival game with example tasks, zones and milestones. Select the project title and choose **Start a blank project** to start your own. Use the title menu to switch games.
+Outpost opens on a blank project. Type a task on the empty line and press Enter. Open the project title and choose **Project settings** to name it. Projects, zones and tasks only show images you upload.
 
 ## Working with a game
 
-- Type in a column and press Enter for a quick task. Use **New task** to add more detail. Drag a card to a new column or use its three-dot menu. On a phone, swipe between columns or tap a status.
-- Switch to the list to scan tasks. Filter by zone, type, priority, milestone, or due date.
+- Type a task on the list or in a board column and press Enter. Use **New task** to add more detail. Drag a card to a new column or use its three-dot menu. On a phone, swipe between columns or tap a status.
+- Switch to Board to organize tasks by status. Filter by zone, type, priority, milestone, or due date.
 - Open **Zones**, choose a zone, and select **Content** to track locations, enemies, loot, characters, quests, resources, and mechanics. Change an entry's zone to move it.
 - Add release milestones in **Roadmap** and attach them to tasks. Check the bell for overdue work and tasks due in the next seven days.
 - Use **Notebook** for longer notes. Pin a note or link it to a specific zone.
@@ -41,4 +41,4 @@ GitHub Pages serves `/docs` from `main`. Commit the rebuilt site alongside sourc
 
 Firebase rules for this project live in `database.rules.json`. The root and board list are private. Only individual encrypted snapshots can be read by address. Changing an existing board requires its unchanged private write value, a matching proof for a new revision, and the current revision as the previous version. Only projects marked closed can be removed. The app uses the REST API and server-sent events. The rules are deployed separately from Pages.
 
-The interface uses React, TypeScript, Lucide, Inter and Space Grotesk. Font license files ship with the site. The example environments are original AI-generated illustrations.
+The interface uses React, TypeScript, Lucide, Inter and Space Grotesk. Font license files ship with the site.

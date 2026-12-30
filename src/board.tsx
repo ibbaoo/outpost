@@ -498,6 +498,45 @@ export function Board({
       a.move(moving, s, over.id);
     reset();
   }
+  const quickLine = (s: Task["stage"]) => (
+    <form
+      className="quick"
+      onSubmit={(e) => {
+        e.preventDefault();
+        const title = quick[s]?.trim();
+        if (!title) return;
+        const t = emptyTask(
+          s,
+          zone?.id ?? (filters.zone !== "*" ? filters.zone : ""),
+          filters.milestone !== "*" ? filters.milestone : "",
+        );
+        if (filters.kind !== "*") t.kind = filters.kind as Task["kind"];
+        if (filters.priority !== "*") t.priority = filters.priority as Task["priority"];
+        if (filters.date === "Next 7 days") t.date = day();
+        a.change({ ...t, title });
+        setQuick({ ...quick, [s]: "" });
+      }}
+    >
+      <Plus size={15} />
+      <input
+        maxLength={180}
+        aria-label={"Quick add to " + s}
+        placeholder="Add a task…"
+        value={quick[s] || ""}
+        onChange={(e) => setQuick({ ...quick, [s]: e.target.value })}
+        onKeyDown={(e) => {
+          if (e.key === "Escape") {
+            setQuick({ ...quick, [s]: "" });
+            e.currentTarget.blur();
+          }
+        }}
+      />
+      <button className="icon" title={"Create in " + s} disabled={!quick[s]?.trim()}>
+        <ArrowUp size={15} />
+      </button>
+    </form>
+  );
+  const blank = !zone && !count && !p.tasks.some((t) => !t.archived);
   const controls = [
     ["kind", "Type", kinds],
     ["priority", "Priority", priorities],
@@ -507,7 +546,7 @@ export function Board({
   ] as const;
   return (
     <>
-      <div className="toolbar">
+      <div className="toolbar" hidden={blank}>
         <div className="views">
           {["Board", "List", ...(zone ? ["Content"] : [])].map((v, i) => {
             const I = [Columns3, List, Shapes][i];
@@ -594,16 +633,19 @@ export function Board({
               </button>
             </div>
           )}
-          {mode === "List" ? (
-            list.length ? (
-              <Rows p={p} tasks={list} a={a} />
-            ) : (
-              <Empty
-                title={count ? "No matching tasks" : "No tasks yet"}
-                action={count ? "Clear filters" : a.readonly ? undefined : "New task"}
-                call={() => (count ? setFilters(emptyFilter) : add("Ideas"))}
-              />
-            )
+          {blank || mode === "List" ? (
+            <>
+              {!a.readonly && !count && <div className="taskLine">{quickLine("Ideas")}</div>}
+              {list.length ? (
+                <Rows p={p} tasks={list} a={a} />
+              ) : count > 0 ? (
+                <Empty
+                  title="No matching tasks"
+                  action="Clear filters"
+                  call={() => setFilters(emptyFilter)}
+                />
+              ) : null}
+            </>
           ) : (
             <>
               <div className="mobileStages">
@@ -659,49 +701,7 @@ export function Board({
                           <Plus />
                         </button>
                       </div>
-                      {!a.readonly && s !== "Done" && (
-                        <form
-                          className="quick"
-                          onSubmit={(e) => {
-                            e.preventDefault();
-                            const title = quick[s]?.trim();
-                            if (!title) return;
-                            const t = emptyTask(
-                              s,
-                              zone?.id ?? (filters.zone !== "*" ? filters.zone : ""),
-                              filters.milestone !== "*" ? filters.milestone : "",
-                            );
-                            if (filters.kind !== "*") t.kind = filters.kind as Task["kind"];
-                            if (filters.priority !== "*")
-                              t.priority = filters.priority as Task["priority"];
-                            if (filters.date === "Next 7 days") t.date = day();
-                            a.change({ ...t, title });
-                            setQuick({ ...quick, [s]: "" });
-                          }}
-                        >
-                          <Plus size={15} />
-                          <input
-                            maxLength={180}
-                            aria-label={"Quick add to " + s}
-                            placeholder="Add a task…"
-                            value={quick[s] || ""}
-                            onChange={(e) => setQuick({ ...quick, [s]: e.target.value })}
-                            onKeyDown={(e) => {
-                              if (e.key === "Escape") {
-                                setQuick({ ...quick, [s]: "" });
-                                e.currentTarget.blur();
-                              }
-                            }}
-                          />
-                          <button
-                            className="icon"
-                            title={"Create in " + s}
-                            disabled={!quick[s]?.trim()}
-                          >
-                            <ArrowUp size={15} />
-                          </button>
-                        </form>
-                      )}
+                      {!a.readonly && s !== "Done" && quickLine(s)}
                       <div className="stack">
                         {group.map((t) => (
                           <div

@@ -301,7 +301,6 @@ kbd {
   background: #272b30;
   pointer-events: none;
 }
-.art i,
 .art img {
   display: block;
   position: absolute;
@@ -309,25 +308,6 @@ kbd {
   width: 100%;
   height: 100%;
   object-fit: cover;
-}
-.art i {
-  background-size: cover;
-  background-position: 50% 46%;
-  background-image: url("/art/lookout.webp");
-}
-.art:not(.art-lookout) i {
-  width: 201%;
-  height: 201%;
-  background-image: url("/art/biomes.webp");
-  background-size: 100% 100%;
-}
-.art-works i,
-.art-peaks i {
-  left: -101%;
-}
-.art-shore i,
-.art-peaks i {
-  top: -101%;
 }
 .progress {
   font-weight: 500;
@@ -542,17 +522,6 @@ kbd {
   aspect-ratio: 2.42/1;
   border-radius: 8px;
   margin: 8px 8px 0;
-}
-.card .art:not(.art-lookout):not(.art-custom) i {
-  height: 244%;
-}
-.card .art-forest i,
-.card .art-works i {
-  top: -11%;
-}
-.card .art-shore i,
-.card .art-peaks i {
-  top: -134%;
 }
 .cardBody {
   padding: 13px 14px 14px;
@@ -986,11 +955,22 @@ input[type="checkbox"]:focus-visible {
   color: #afb2bd;
   border: 1px solid #ffffff0d;
 }
-.covers button .art {
-  position: absolute;
-  inset: 0;
+.covers .art {
+  width: 60px;
+  height: 34px;
+  border-radius: 6px;
 }
-.covers button.picked,
+.covers .upload {
+  width: auto;
+  padding-inline: 12px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+}
+.covers .upload:focus-within {
+  outline: 2px solid var(--highlight);
+}
 .choices button.chosen {
   outline: 2px solid var(--highlight);
   outline-offset: 1px;
@@ -1221,17 +1201,6 @@ input[type="checkbox"]:focus-visible {
 .zoneCard .art {
   aspect-ratio: 2.5/1;
   width: 100%;
-}
-.zoneCard .art:not(.art-lookout):not(.art-custom) i {
-  height: 252%;
-}
-.zoneCard .art-forest i,
-.zoneCard .art-works i {
-  top: -12%;
-}
-.zoneCard .art-shore i,
-.zoneCard .art-peaks i {
-  top: -139%;
 }
 .zoneText {
   padding: 21px;

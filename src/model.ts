@@ -67,12 +67,15 @@ export const colors = [
   "#d9c37b",
   "#a5a9b1",
 ];
-export const art = ["lookout", "forest", "works", "shore", "peaks"];
+// Accept cover IDs from old backups, but only display user uploads.
+const legacyArt = ["lookout", "forest", "works", "shore", "peaks"];
 const cover = z
   .string()
   .refine(
     (s) =>
-      !s || art.includes(s) || /^data:image\/(png|jpe?g|webp|gif);base64,[a-zA-Z0-9+/=]+$/.test(s),
+      !s ||
+      legacyArt.includes(s) ||
+      /^data:image\/(png|jpe?g|webp|gif);base64,[a-zA-Z0-9+/=]+$/.test(s),
   );
 const id = z.string().min(1).max(100);
 const title = z.string().trim().min(1).max(180);
@@ -138,16 +141,16 @@ export type Space = {
   revision: number;
 };
 export const backup = z.object({ format: z.literal("outpost-v1"), project });
-export function emptyProject(name = "", sample = false): Project {
+export function emptyProject(name = ""): Project {
   return {
     id: uid(),
     title: name,
-    cover: "lookout",
+    cover: "",
     zones: [],
     notes: [],
     tasks: [],
     phases: [],
-    sample,
+    sample: false,
   };
 }
 export function emptyTask(stage: Task["stage"] = "Ideas", zone = "", milestone = ""): Task {
@@ -167,156 +170,48 @@ export function emptyTask(stage: Task["stage"] = "Ideas", zone = "", milestone =
     archived: false,
   };
 }
-export function blankZone(n: number): Zone {
+export function blankZone(): Zone {
   return {
     id: uid(),
     title: "",
     description: "",
-    icon: icons[n % icons.length],
-    cover: art[(n % 4) + 1],
-    color: colors[n % colors.length],
+    icon: "Other",
+    cover: "",
+    color: colors[colors.length - 1],
     contents: [],
   };
-}
-function seed() {
-  const p = emptyProject("Survival Game", true);
-  function zone(title: string, description: string, entries: [Item["category"], string, string][]) {
-    const z = {
-      ...blankZone(p.zones.length),
-      title,
-      description,
-      contents: entries.map(([category, title, notes]) => ({ id: uid(), category, title, notes })),
-    };
-    p.zones.push(z);
-    return z.id;
-  }
-  const woods = zone(
-    "Pinewood",
-    "A quiet starting area with dense forest, logging trails and scattered cabins.",
-    [
-      ["Locations", "Ranger cabin", "A sheltered place for the player’s first night."],
-      ["Loot", "First aid kit", "Common near the trailhead."],
-      ["Enemies", "Wolf pack", "Hunts in the clearing after dark."],
-      ["Resources", "Pine logs", "Gather around fallen trees."],
-    ],
-  );
-  const works = zone(
-    "Ironworks",
-    "An abandoned factory district with narrow paths and valuable machinery.",
-    [
-      ["Locations", "Foundry floor", "Two paths around the furnace."],
-      ["Loot", "Spare parts", "Search unlocked toolboxes."],
-      ["Enemies", "Scrap guardian", "Patrols the bridge between buildings."],
-    ],
-  );
-  const shore = zone(
-    "Breakwater",
-    "A windswept coastline with a fishing village and a lighthouse.",
-    [
-      ["Locations", "Lighthouse", "Climb to find the beacon."],
-      ["Quests", "Lost at sea", "Look for the keeper’s logbook."],
-      ["Characters", "The ferryman", "Trades fish for fuel."],
-    ],
-  );
-  const peaks = zone(
-    "Frostline",
-    "An exposed mountain pass above the snow line. Players need warm gear.",
-    [
-      ["Locations", "Radar station", "Access from the south ridge."],
-      ["Mechanics", "Body temperature", "Exposure rises during a blizzard."],
-    ],
-  );
-  p.phases = [
-    {
-      id: uid(),
-      title: "First playable",
-      date: day(14),
-      notes: "Get the first night playable from spawn to sunrise.",
-    },
-    {
-      id: uid(),
-      title: "World expansion",
-      date: day(35),
-      notes: "Open the coast and the mountain pass for testing.",
-    },
-  ];
-  const [first, later] = p.phases.map((m) => m.id);
-  const add = (
-    stage: number,
-    title: string,
-    kind: Task["kind"],
-    zone: string,
-    priority: Task["priority"],
-    extra: Partial<Task> = {},
-  ) => p.tasks.push({ ...emptyTask(stages[stage]), title, kind, zone, priority, ...extra });
-  const steps = (count: number, ...names: string[]) =>
-    names.map((text, i) => ({ text, done: i < count }));
-  add(0, "Hidden cabins in the woods", "Content", woods, "Medium", {
-    cover: "forest",
-    note: "Reward players who wander off the main trail.",
-    milestone: later,
-  });
-  add(0, "Dynamic weather events", "Feature", "", "Low", {
-    note: "Let storms change visibility and enemy behavior.",
-    steps: steps(0, "Rain", "Thunder", "Wind"),
-  });
-  add(0, "Frozen lake crossing", "Design", peaks, "None", { milestone: later, cover: "peaks" });
-  add(1, "Fix loot respawn timer", "Bug", works, "High", {
-    note: "Supply crates refill as soon as a player leaves the factory.",
-    date: day(2),
-    milestone: first,
-  });
-  add(1, "Restore the lighthouse beacon", "Feature", shore, "Medium", {
-    cover: "shore",
-    milestone: later,
-    steps: steps(0, "Place the switch", "Wire up the light", "Add a repair prompt"),
-  });
-  add(1, "Balance starting supplies", "Balance", "", "Medium", {
-    milestone: first,
-    note: "Make the first night challenging but fair.",
-  });
-  add(1, "Footsteps on snow", "Audio", peaks, "Low", { milestone: later });
-  add(2, "Factory layout pass", "Design", works, "High", {
-    cover: "works",
-    date: day(4),
-    steps: steps(2, "Block out the foundry", "Place entrances", "Test the shortcuts", "Add cover"),
-    milestone: first,
-  });
-  add(2, "Crafting menu", "Feature", "", "Medium", {
-    note: "Show recipes, missing items and available materials.",
-    steps: steps(1, "Design recipe list", "Connect inventory", "Mobile controls"),
-    milestone: first,
-  });
-  add(2, "Wolves get stuck on slopes", "Bug", woods, "High", { date: day(1), milestone: first });
-  add(3, "Day and night cycle", "Feature", "", "None", {
-    milestone: first,
-    steps: steps(2, "Set light levels", "Test transitions"),
-  });
-  add(3, "Fix floating trees", "Bug", woods, "None", { milestone: first });
-  add(3, "Coastal spawn points", "Content", shore, "Low", { milestone: later });
-  p.notes.push({
-    id: uid(),
-    title: "First playtest",
-    body: "Can a new player find shelter before nightfall?\n\nWatch where they stop, which supplies they pick up, and whether they notice the trail markers.",
-    zone: woods,
-    updated: Date.now(),
-    pinned: true,
-  });
-  return p;
 }
 let db: ReturnType<typeof createStore>;
 function database() {
   return (db ||= createStore("outpost-game-planner-v1", "workspaces"));
 }
 export function startSpace(): Space {
-  const p = seed();
+  const p = emptyProject("Untitled");
   return { projects: [p], current: p.id, revision: 0 };
+}
+// The previous app seeded a demo at revision zero. Even one saved edit
+// increments the revision. Never replace projects with edits or sync links.
+function untouchedDemo(s: Space) {
+  return (
+    s.revision === 0 &&
+    s.projects.length === 1 &&
+    s.projects[0].sample &&
+    !Object.keys(s.links ?? {}).length
+  );
 }
 export async function loadSpace(): Promise<Space> {
   const s = await get<Space>("main", database());
-  if (s) return s;
-  const init = startSpace();
-  await update<Space>("main", (prev) => prev || init, database());
+  if (s && !untouchedDemo(s)) return s;
+  // Recheck inside the write transaction, in case a second tab saved first.
+  await update<Space>(
+    "main",
+    (prev) => {
+      if (!prev) return startSpace();
+      if (!untouchedDemo(prev)) return prev;
+      return { ...startSpace(), revision: prev.revision + 1 };
+    },
+    database(),
+  );
   return (await get<Space>("main", database()))!;
 }
 export async function saveSpace(s: Space) {

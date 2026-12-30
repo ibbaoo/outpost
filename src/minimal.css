@@ -187,21 +187,6 @@ main {
   position: absolute;
   inset: 0;
 }
-.projectAvatar .art-lookout i {
-  background-position: 81% center;
-}
-.projectAvatar .art:not(.art-lookout) i {
-  width: 402%;
-  height: 202%;
-}
-.projectAvatar .art-forest i,
-.projectAvatar .art-shore i {
-  left: -50%;
-}
-.projectAvatar .art-works i,
-.projectAvatar .art-peaks i {
-  left: -252%;
-}
 .projectInfo {
   min-width: 0;
   max-width: 77%;
@@ -501,6 +486,31 @@ textarea:focus {
 .quick .icon[disabled] {
   visibility: hidden;
 }
+.taskLine .quick {
+  height: 48px;
+  padding: 0 4px;
+  border: 0;
+  border-radius: 0;
+  border-bottom: 1px solid #363841;
+  background: transparent;
+  margin: 0 0 12px;
+}
+.taskLine .quick:focus-within {
+  box-shadow: none;
+  color: var(--accent);
+  border-color: var(--accent);
+}
+.taskLine .quick input {
+  font-size: 16px;
+  min-width: 0;
+}
+.taskLine .quick input::placeholder {
+  font-size: 15px;
+}
+.taskLine .quick .icon {
+  width: 30px;
+  height: 30px;
+}
 .laneEmpty {
   padding: 30px 10px;
   font-size: 13px;
@@ -527,17 +537,6 @@ textarea:focus {
   margin: 8px 8px 0;
   border-radius: 8px;
   aspect-ratio: 3.05/1;
-}
-.card .art:not(.art-lookout):not(.art-custom) i {
-  height: 307%;
-}
-.card .art-forest i,
-.card .art-works i {
-  top: -26%;
-}
-.card .art-shore i,
-.card .art-peaks i {
-  top: -181%;
 }
 .cardBody {
   padding: 12px 14px 14px;
@@ -1218,7 +1217,7 @@ textarea:focus {
   .headerInner {
     gap: 2px;
   }
-  .projectAvatar {
+  .projectAvatar + .projectInfo .progressBar {
     display: none;
   }
   .boardHeading {
